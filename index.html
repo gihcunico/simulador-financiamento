@@ -1,0 +1,251 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Simulador de Financiamento — Minha Casa Minha Vida</title>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.js"></script>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      background: #f5f5f3;
+      color: #1a1a18;
+      min-height: 100vh;
+      padding: 2rem 1rem;
+    }
+    .container { max-width: 760px; margin: 0 auto; }
+    h1 { font-size: 20px; font-weight: 500; margin-bottom: 0.25rem; color: #1a1a18; }
+    .subtitle { font-size: 14px; color: #5f5e5a; margin-bottom: 1.5rem; }
+    .card {
+      background: #fff;
+      border: 0.5px solid rgba(0,0,0,0.12);
+      border-radius: 12px;
+      padding: 1rem 1.25rem;
+      margin-bottom: 1rem;
+    }
+    .card-label { font-size: 13px; color: #5f5e5a; margin-bottom: 12px; }
+    .metric {
+      background: #f5f5f3;
+      border-radius: 8px;
+      padding: 1rem;
+      text-align: center;
+    }
+    .metric-label { font-size: 12px; color: #5f5e5a; margin-bottom: 4px; }
+    .metric-value { font-size: 20px; font-weight: 500; color: #1a1a18; }
+    .metric-value.highlight { color: #0F6E56; }
+    .metrics-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-bottom: 1rem; }
+    .sliders-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 1.5rem; }
+    .slider-group { display: flex; flex-direction: column; gap: 4px; }
+    .slider-group label { font-size: 13px; color: #5f5e5a; }
+    .slider-row { display: flex; align-items: center; gap: 8px; }
+    .slider-row input[type=range] { flex: 1; accent-color: #1D9E75; }
+    .slider-val { font-size: 13px; font-weight: 500; min-width: 90px; text-align: right; color: #1a1a18; }
+    .legend { display: flex; gap: 16px; margin-bottom: 12px; font-size: 12px; color: #5f5e5a; }
+    .legend span { display: flex; align-items: center; gap: 4px; }
+    .legend-dot { width: 10px; height: 10px; border-radius: 2px; }
+    .chart-wrap { position: relative; width: 100%; height: 260px; }
+    .table-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; }
+    select {
+      font-size: 12px;
+      padding: 3px 8px;
+      border: 0.5px solid rgba(0,0,0,0.2);
+      border-radius: 6px;
+      background: #fff;
+      color: #1a1a18;
+      cursor: pointer;
+    }
+    table { width: 100%; font-size: 12px; border-collapse: collapse; }
+    thead th {
+      text-align: left; padding: 6px 8px;
+      color: #5f5e5a; font-weight: 500;
+      border-bottom: 0.5px solid rgba(0,0,0,0.1);
+    }
+    thead th:not(:first-child) { text-align: right; }
+    tbody tr { border-bottom: 0.5px solid rgba(0,0,0,0.07); }
+    tbody td { padding: 5px 8px; color: #1a1a18; }
+    tbody td:not(:first-child) { text-align: right; }
+    .td-green { color: #0F6E56; font-weight: 500; }
+    .td-muted { color: #5f5e5a; }
+    @media (max-width: 540px) {
+      .metrics-grid { grid-template-columns: repeat(2, 1fr); }
+      .sliders-grid { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1>Simulador de Financiamento</h1>
+    <p class="subtitle">Minha Casa Minha Vida — Sistema Price · Taxa 10% a.a. · Parcela base R$ 2.716,56</p>
+
+    <div class="card">
+      <div class="sliders-grid">
+        <div class="slider-group">
+          <label>Saldo devedor atual (R$)</label>
+          <div class="slider-row">
+            <input type="range" id="saldo" min="200000" max="400000" step="1000" value="302000">
+            <span class="slider-val" id="saldo-out">R$ 302.000</span>
+          </div>
+        </div>
+        <div class="slider-group">
+          <label>Amortização extra por mês (R$)</label>
+          <div class="slider-row">
+            <input type="range" id="amort" min="500" max="10000" step="100" value="2500">
+            <span class="slider-val" id="amort-out">R$ 2.500</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="metrics-grid">
+        <div class="metric"><p class="metric-label">Prazo sem amort. extra</p><p class="metric-value" id="prazo-orig">—</p></div>
+        <div class="metric"><p class="metric-label">Prazo com amort. extra</p><p class="metric-value highlight" id="prazo-novo">—</p></div>
+        <div class="metric"><p class="metric-label">Meses economizados</p><p class="metric-value highlight" id="meses-eco">—</p></div>
+        <div class="metric"><p class="metric-label">Economia em juros</p><p class="metric-value highlight" id="eco-juros">—</p></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="legend">
+        <span><span class="legend-dot" style="background:#888780;"></span>Sem amort. extra</span>
+        <span><span class="legend-dot" style="background:#1D9E75;"></span>Com amort. extra</span>
+      </div>
+      <div class="chart-wrap">
+        <canvas id="chart" role="img" aria-label="Evolução mensal do saldo devedor com e sem amortização extra"></canvas>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="table-header">
+        <p class="card-label" style="margin:0;">Projeção mês a mês</p>
+        <select id="freq">
+          <option value="1">1 em 1 mês</option>
+          <option value="3">3 em 3 meses</option>
+          <option value="6" selected>6 em 6 meses</option>
+          <option value="12">ano a ano</option>
+        </select>
+      </div>
+      <div style="overflow-x:auto;">
+        <table>
+          <thead>
+            <tr>
+              <th>Mês</th>
+              <th>Saldo s/ extra</th>
+              <th>Saldo c/ extra</th>
+              <th>Diferença</th>
+            </tr>
+          </thead>
+          <tbody id="tbody"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const taxa = 0.008333;
+    const parcela = 2716.56;
+
+    function fmt(v) {
+      return 'R$ ' + Math.round(v).toLocaleString('pt-BR');
+    }
+
+    function simular(saldoInicial, amortMensal) {
+      let sem = saldoInicial, com = saldoInicial;
+      let mesesSem = 0, mesesCom = 0;
+      let totalSem = 0, totalCom = 0;
+      const dadosSem = [saldoInicial];
+      const dadosCom = [saldoInicial];
+
+      for (let m = 0; m < 420; m++) {
+        if (sem > 0) {
+          sem = Math.max(0, sem - (parcela - sem * taxa));
+          totalSem += parcela;
+          mesesSem++;
+          dadosSem.push(sem);
+        }
+        if (com > 0) {
+          com = Math.max(0, com - (parcela - com * taxa) - amortMensal);
+          totalCom += parcela + amortMensal;
+          mesesCom++;
+          dadosCom.push(com);
+        }
+        if (sem <= 0 && com <= 0) break;
+      }
+      return { mesesSem, mesesCom, totalSem, totalCom, dadosSem, dadosCom };
+    }
+
+    let myChart = null;
+    let lastResult = null;
+
+    function renderTabela(dadosSem, dadosCom, freq) {
+      const tbody = document.getElementById('tbody');
+      tbody.innerHTML = '';
+      const max = Math.max(dadosSem.length, dadosCom.length);
+      for (let i = freq; i < max; i += freq) {
+        const s = dadosSem[i] ?? 0;
+        const c = dadosCom[i] ?? 0;
+        const tr = document.createElement('tr');
+        tr.innerHTML = `
+          <td>Mês ${i}</td>
+          <td class="td-muted">${fmt(s)}</td>
+          <td class="td-green">${fmt(c)}</td>
+          <td class="td-muted">${fmt(s - c)}</td>
+        `;
+        tbody.appendChild(tr);
+      }
+    }
+
+    function atualizar() {
+      const saldo = parseInt(document.getElementById('saldo').value);
+      const amort = parseInt(document.getElementById('amort').value);
+      document.getElementById('saldo-out').textContent = fmt(saldo);
+      document.getElementById('amort-out').textContent = fmt(amort);
+
+      const r = simular(saldo, amort);
+      lastResult = r;
+
+      document.getElementById('prazo-orig').textContent = r.mesesSem + ' meses';
+      document.getElementById('prazo-novo').textContent = r.mesesCom + ' meses';
+      document.getElementById('meses-eco').textContent = (r.mesesSem - r.mesesCom) + ' meses';
+      document.getElementById('eco-juros').textContent = fmt(r.totalSem - r.totalCom);
+
+      const freq = parseInt(document.getElementById('freq').value);
+      renderTabela(r.dadosSem, r.dadosCom, freq);
+
+      const step = Math.max(1, Math.floor(r.dadosSem.length / 60));
+      const labels = r.dadosSem.filter((_, i) => i % step === 0).map((_, i) => 'M' + (i * step));
+      const dSem = r.dadosSem.filter((_, i) => i % step === 0);
+      const dCom = r.dadosCom.filter((_, i) => i % step === 0);
+
+      const ctx = document.getElementById('chart').getContext('2d');
+      if (myChart) myChart.destroy();
+      myChart = new Chart(ctx, {
+        type: 'line',
+        data: {
+          labels,
+          datasets: [
+            { label: 'Sem amort. extra', data: dSem, borderColor: '#888780', borderDash: [5,3], tension: 0.3, pointRadius: 0, fill: false },
+            { label: 'Com amort. extra', data: dCom, borderColor: '#1D9E75', tension: 0.3, pointRadius: 0, fill: false }
+          ]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: { legend: { display: false }, tooltip: { callbacks: { label: c => c.dataset.label + ': ' + fmt(c.parsed.y) } } },
+          scales: {
+            y: { ticks: { callback: v => 'R$' + (v/1000).toFixed(0) + 'k', font: { size: 11 } }, grid: { color: 'rgba(0,0,0,0.06)' } },
+            x: { ticks: { font: { size: 11 }, maxRotation: 0, autoSkip: true, maxTicksLimit: 10 }, grid: { display: false } }
+          }
+        }
+      });
+    }
+
+    document.getElementById('saldo').addEventListener('input', atualizar);
+    document.getElementById('amort').addEventListener('input', atualizar);
+    document.getElementById('freq').addEventListener('change', () => {
+      if (lastResult) renderTabela(lastResult.dadosSem, lastResult.dadosCom, parseInt(document.getElementById('freq').value));
+    });
+
+    atualizar();
+  </script>
+</body>
+</html>
